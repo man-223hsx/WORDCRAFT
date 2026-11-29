@@ -1,3 +1,49 @@
+# WordCraft para Android
+
+Adaptación independiente de WordCraft para dispositivos Android,
+desarrollada a partir del proyecto original del equipo de ArtCraft.
+
+## Características y mejoras
+
+- Compilación nativa para Android ARM64.
+- Interfaz adaptada a dispositivos móviles.
+- Mejoras en la interacción táctil.
+- Mejoras en el cursor y la selección de texto.
+- Localización de la interfaz en español.
+- Edición de documentos sin conexión.
+- Compilación automatizada desde Termux.
+
+## Información de la aplicación
+
+- Nombre: WordCraft
+- Versión base: 0.18.1
+- Archivo: WordCraft.apk
+- Arquitectura: ARM64
+
+## Descargas
+
+Las versiones publicadas estarán disponibles en:
+
+https://github.com/man-223hsx/WORDCRAFT/releases
+
+## Créditos
+
+- Proyecto original: https://github.com/storytold/wordcraft
+- Adaptación Android: https://github.com/MostafaXS1/artcraft-android
+- Modificaciones adicionales: man-223hsx
+
+Este repositorio es una adaptación independiente y no una
+distribución oficial del equipo original.
+
+## Licencia
+
+WordCraft: MIT OR Apache-2.0.
+Las dependencias conservan sus respectivas licencias.
+
+---
+
+## Documentación original
+
 <p align="center">
   <a href="https://getartcraft.com/">
     <picture>

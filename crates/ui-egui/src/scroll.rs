@@ -24,7 +24,12 @@ pub const NOTCH_PX: f32 = 56.0;
 
 /// Whether to synthesise kinetic scrolling. macOS and Windows send their own momentum events
 /// (or report touchpads as line deltas), and browsers do their own; only Linux/BSD need it.
-const SYNTH_MOMENTUM: bool = !cfg!(any(target_os = "macos", target_os = "ios", target_os = "windows", target_arch = "wasm32"));
+const SYNTH_MOMENTUM: bool = !cfg!(any(
+    target_os = "macos",
+    target_os = "ios",
+    target_os = "windows",
+    target_arch = "wasm32",
+));
 
 /// Longest frame time trusted for velocity and decay (a stall shouldn't fling the page).
 const MAX_DT: f32 = 0.1;
@@ -203,6 +208,7 @@ impl CanvasScroll {
                         MouseWheelUnit::Line => now += d * line,
                         MouseWheelUnit::Page => self.pending += d * page,
                     }
+                    stop |= matches!(phase, TouchPhase::Start);
                     lifted |= matches!(phase, TouchPhase::End | TouchPhase::Cancel);
                 }
                 Event::Key { pressed: true, .. } | Event::PointerButton { pressed: true, .. } | Event::Text(_) => stop = true,

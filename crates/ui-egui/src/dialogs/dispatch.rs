@@ -1171,6 +1171,16 @@ fn about_dialog(ui: &mut Ui, d: &mut Dialog) -> bool {
         2 => crate::credits::models_ui(ui),
         3 => crate::language_packs::about_tab(ui),
         _ => {
+            ui.add(egui::Label::new(egui::RichText::new("You are using an unofficial android port of WordCraft").font(semibold(18.0))).wrap());
+            ui.add_space(4.0);
+            ui.add(egui::Label::new("We are an independent group of people who love ArtCraft very much and want to make them available for android. We are not affiliated with, related to or endorsed by ArtCraft / Storytold and all our ports are completely unofficial").wrap());
+            ui.add_space(4.0);
+            ui.add(egui::Label::new("Please direct any bugs/issues related to Android porting to our GitHub. Do NOT go asking for help in the official ArtCraft discord server, Mailing list, or GitHub. They don't maintain mobile apps. Don't waste their time").wrap());
+            ui.add_space(4.0);
+            ui.hyperlink_to("Source code: github.com/MostafaXS1/artcraft-android", "https://github.com/MostafaXS1/artcraft-android");
+            ui.add_space(8.0);
+            ui.separator();
+            ui.add_space(8.0);
             ui.label(egui::RichText::new(tl!("WordCraft")).font(semibold(22.0)));
             let build = option_env!("WORDCRAFT_BUILD_SHA").map(|s| s.get(..8).unwrap_or(s)).unwrap_or(tl!("development build"));
             ui.label(crate::i18n::fmt(tl!("Version {version} ({build})"), &[("version", env!("CARGO_PKG_VERSION")), ("build", build)]));

@@ -249,7 +249,15 @@ impl Lang {
     /// Resolve the `language` setting: a language code, or [`AUTO`] (and anything unknown, e.g. a
     /// code from a newer version) to follow the system.
     pub fn from_pref(pref: &str) -> Lang {
-        Lang::from_code(pref).unwrap_or_else(system_lang)
+        Lang::from_code(pref)
+            .or_else(|| {
+                if cfg!(target_os = "android") {
+                    Lang::from_code("es")
+                } else {
+                    None
+                }
+            })
+            .unwrap_or_else(system_lang)
     }
 
     /// Every language the interface can be shown in: [`LANGUAGES`] in order, those with embedded

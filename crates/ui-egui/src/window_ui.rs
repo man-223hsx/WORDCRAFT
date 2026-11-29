@@ -146,7 +146,7 @@ impl WindowUi {
 /// and left out here doesn't compile.
 macro_rules! swap_fields {
     ($w:ident: $($(#[$attr:meta])* $field:ident),* $(,)?) => {
-        let WindowUi { $($(#[$attr])* $field: _),* } = &*$w;
+        let WindowUi { $($(#[$attr])* $field: _),*, .. } = &*$w;
         $($(#[$attr])* std::mem::swap($field, &mut $w.$field);)*
     };
 }
@@ -253,6 +253,7 @@ impl WordApp {
             file_browser,
             info_editing,
             shown_document,
+            request_ime_hide: _,
         } = self;
         let UiState {
             // App-wide: preferences, recent lists, and the settings the session owns while

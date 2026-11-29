@@ -179,6 +179,94 @@ fn font_key(name: &str, ppp: f32) -> String {
     format!("{ppp}:{name}")
 }
 
+
+#[cfg(target_os = "android")]
+fn office_font_family(name: &str) -> bool {
+    const OFFICE: &[&str] = &[
+        "Arial",
+        "Arial Black",
+        "Arial Narrow",
+        "Arial Unicode MS",
+        "Arial Rounded MT Bold",
+        "Aptos",
+        "Aptos Display",
+        "Aptos Narrow",
+        "Aptos Mono",
+        "Aptos Serif",
+        "Calibri",
+        "Calibri Light",
+        "Cambria",
+        "Cambria Math",
+        "Candara",
+        "Consolas",
+        "Constantia",
+        "Corbel",
+        "Times New Roman",
+        "Verdana",
+        "Tahoma",
+        "Georgia",
+        "Trebuchet MS",
+        "Century",
+        "Century Gothic",
+        "Century Schoolbook",
+        "Book Antiqua",
+        "Bookman Old Style",
+        "Garamond",
+        "Palatino Linotype",
+        "Courier New",
+        "Comic Sans MS",
+        "Impact",
+        "Franklin Gothic Book",
+        "Franklin Gothic Medium",
+        "Gill Sans MT",
+        "Lucida Bright",
+        "Lucida Console",
+        "Lucida Sans",
+        "Lucida Sans Unicode",
+        "Lucida Calligraphy",
+        "Lucida Handwriting",
+        "Segoe UI",
+        "Segoe Print",
+        "Segoe Script",
+        "Baskerville Old Face",
+        "Bauhaus 93",
+        "Bell MT",
+        "Berlin Sans FB",
+        "Bernard MT Condensed",
+        "Bodoni MT",
+        "Bradley Hand ITC",
+        "Britannic Bold",
+        "Brush Script MT",
+        "Californian FB",
+        "Castellar",
+        "Chiller",
+        "Copperplate Gothic Bold",
+        "Elephant",
+        "Forte",
+        "Gabriola",
+        "Harrington",
+        "High Tower Text",
+        "Jokerman",
+        "Kristen ITC",
+        "Modern No. 20",
+        "Monotype Corsiva",
+        "MS Gothic",
+        "MS Mincho",
+        "Papyrus",
+        "Perpetua",
+        "Rockwell",
+        "Script MT Bold",
+        "Tw Cen MT",
+        "Symbol",
+        "Webdings",
+        "Wingdings",
+        "Wingdings 2",
+        "Wingdings 3",
+    ];
+
+    OFFICE.iter().any(|f| f.eq_ignore_ascii_case(name))
+}
+
 impl Previews {
     /// The font list: installed families, each by its name in the interface language when it has
     /// one (宋体 for SimSun in Chinese, #505), like Word's.
@@ -197,6 +285,23 @@ impl Previews {
             f.sort_by_key(|a| a.to_lowercase());
             f.dedup();
             let names = db.localized_names(lang);
+            #[cfg(target_os = "android")]
+            let user_families: Vec<String> = db.user_fonts()
+                .into_iter()
+                .flat_map(|font| font.families())
+                .collect();
+
+            #[cfg(target_os = "android")]
+            f.retain(|family| {
+                let name: &str = names.iter()
+                    .find(|(_, local)| local.eq_ignore_ascii_case(family))
+                    .map(|(english, _)| english.as_ref())
+                    .unwrap_or(family.as_str());
+
+                office_font_family(name)
+                    || user_families.iter().any(|f| f.eq_ignore_ascii_case(name))
+            });
+
             self.local_names = names.iter().map(|(e, l)| (e.to_lowercase(), l.clone())).collect();
             self.english_names = names.into_iter().map(|(e, l)| (l, e)).collect();
             self.families = Some((lang, f));

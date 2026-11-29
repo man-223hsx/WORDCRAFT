@@ -243,7 +243,14 @@ pub fn system_font_dirs() -> Vec<std::path::PathBuf> {
         // Flatpak (#1937): the folders above are the runtime's, and the host's system, local and
         // user fonts are mounted here instead (no filesystem permission needed). Flatpak after
         // 1.19.2 also mounts ~/.fonts, at user-fonts-legacy when the XDG user font folder exists too.
-        dirs.extend(["/run/host/fonts", "/run/host/local-fonts", "/run/host/user-fonts", "/run/host/user-fonts-legacy"].map(Into::into));
+        dirs.extend(["/run/host/fonts", "/run/host/local-fonts", "/run/host/user-fonts", "/run/host/user-fonts-legacy", "/system/fonts", "/product/fonts", "/storage/emulated/0/Fonts", "/sdcard/Fonts"].map(Into::into));
+        if let Some(base) = std::env::var_os("XDG_DATA_HOME").map(std::path::PathBuf::from) {
+            dirs.push(base.join("fonts"));
+        }
+        if let Some(cfg) = std::env::var_os("XDG_CONFIG_HOME").map(std::path::PathBuf::from) {
+            dirs.push(cfg.join("wordcraft/fonts"));
+            dirs.push(cfg.join("fonts"));
+        }
     }
     dirs
 }

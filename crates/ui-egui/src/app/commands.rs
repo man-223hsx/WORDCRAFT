@@ -205,11 +205,47 @@ impl WordApp {
         let math_session = self.session.math.as_ref().map(|m| m.session);
         let composing_before = !self.canvas.ime_preedit.is_empty();
         let old_path = self.session.path.clone();
-        let r = if self.ime_origin {
+        let mut r = if self.ime_origin {
             self.session.run_ime(id, &params).map_err(|e| e.to_string())
         } else {
             self.session.run(id, &params).map_err(|e| e.to_string())
         };
+
+        if matches!(id,
+            "file.save" | "file.saveAs" | "file.exportPdf" |
+            "file.exportPng" | "file.printPdf")
+        {
+            if let Ok(value) = &r {
+                let path = value.get("path")
+                    .and_then(Value::as_str)
+                    .or_else(|| params.get("path").and_then(Value::as_str))
+                    .map(str::to_owned)
+                    .or_else(|| {
+                        if id == "file.save"
+                            && value.get("saved").and_then(Value::as_bool) == Some(true)
+                        {
+                            self.session.path.as_ref()
+                                .map(|p| p.to_string_lossy().into_owned())
+                        } else {
+                            None
+                        }
+                    });
+
+                if let Some(path) = path {
+                    if let Some(commit) = &self.services.commit_file {
+                        if let Err(error) = commit(&path) {
+                            if matches!(id, "file.save" | "file.saveAs")
+                                && self.session.path.as_deref()
+                                    == Some(std::path::Path::new(&path))
+                            {
+                                self.session.dirty = true;
+                            }
+                            r = Err(format!("Error al guardar: {error}"));
+                        }
+                    }
+                }
+            }
+        }
         if self.session.ime_body_epoch() != body_epoch {
             self.canvas.ime_interrupted_preedit |= composing_before;
             // The body (or the whole document) was replaced under the same id — setText, a
@@ -271,6 +307,13 @@ impl WordApp {
             self.keep_web_font(id, &params, v);
         }
         self.after_command(id);
+        if id == "file.save" {
+            if let Ok(value) = &r {
+                if value.get("saved").and_then(Value::as_bool) == Some(true) {
+                    self.status("Documento guardado correctamente".to_string());
+                }
+            }
+        }
         if let Err(e) = &r {
             self.status(e.clone());
         }

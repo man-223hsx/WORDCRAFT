@@ -11,6 +11,9 @@ rust-version = "1.95"
 repository = "https://github.com/storytold/wordcraft"
 
 [workspace.dependencies]
+winit = { path = "vendor/winit" }
+egui-winit = { path = "vendor/egui-winit" }
+egui-wgpu = { path = "vendor/egui-wgpu" }
 # internal
 wordcraft-geom = { path = "crates/geom" }
 wordcraft-doc = { path = "crates/doc" }
@@ -102,8 +105,7 @@ egui_kittest = "0.37"
 # A monotonic clock that works on native and in the browser (`performance.now()`).
 web-time = "1.1"
 rfd = "0.17"
-arboard = { version = "3.7", default-features = false, features = ["wayland-data-control"] }
-
+arboard = { path = "vendor/arboard", default-features = false, features = ["wayland-data-control"] }
 [workspace.lints.rust]
 unsafe_code = "forbid"
 
@@ -134,14 +136,20 @@ debug = 0
 
 # Required by craft-pdf: the backend rejects writers that failed during unwinding.
 [patch.crates-io]
+sys-locale = { path = "vendor/sys-locale" }
+android-activity = { path = "vendor/android-activity" }
+egui-wgpu = { path = "vendor/egui-wgpu" }
+winit = { path = "vendor/winit" }
+rustls-platform-verifier = { path = "vendor/rustls-platform-verifier" }
+arboard = { path = "vendor/arboard" }
+rfd = { path = "vendor/rfd" }
+egui-winit = { path = "vendor/egui-winit" }
 krilla = { git = "https://github.com/storytold/craft-libs", rev = "6e03f65bf45181db77ba6229716e6624db9eb25b" }
 ecolor = { git = "https://github.com/storytold/egui.git", rev = "6d518fc799681571963842f95b55a6b68431b15a" }
 emath = { git = "https://github.com/storytold/egui.git", rev = "6d518fc799681571963842f95b55a6b68431b15a" }
 epaint = { git = "https://github.com/storytold/egui.git", rev = "6d518fc799681571963842f95b55a6b68431b15a" }
 epaint_default_fonts = { git = "https://github.com/storytold/egui.git", rev = "6d518fc799681571963842f95b55a6b68431b15a" }
 egui = { git = "https://github.com/storytold/egui.git", rev = "6d518fc799681571963842f95b55a6b68431b15a" }
-egui-winit = { git = "https://github.com/storytold/egui.git", rev = "6d518fc799681571963842f95b55a6b68431b15a" }
-egui-wgpu = { git = "https://github.com/storytold/egui.git", rev = "6d518fc799681571963842f95b55a6b68431b15a" }
 egui_glow = { git = "https://github.com/storytold/egui.git", rev = "6d518fc799681571963842f95b55a6b68431b15a" }
 egui_extras = { git = "https://github.com/storytold/egui.git", rev = "6d518fc799681571963842f95b55a6b68431b15a" }
 egui_kittest = { git = "https://github.com/storytold/egui.git", rev = "6d518fc799681571963842f95b55a6b68431b15a" }
@@ -149,4 +157,6 @@ egui_system_font_provider = { git = "https://github.com/storytold/egui.git", rev
 eframe = { git = "https://github.com/storytold/egui.git", rev = "6d518fc799681571963842f95b55a6b68431b15a" }
 egui_demo_lib = { git = "https://github.com/storytold/egui.git", rev = "6d518fc799681571963842f95b55a6b68431b15a" }
 egui_inspection = { git = "https://github.com/storytold/egui.git", rev = "6d518fc799681571963842f95b55a6b68431b15a" }
-winit = { git = "https://github.com/storytold/winit.git", rev = "a517b3846ee8457d84ee4975110bfda6797c44dc" }
+[patch."https://github.com/storytold/egui.git"]
+egui-wgpu = { path = "vendor/egui-wgpu" }
+egui-winit = { path = "vendor/egui-winit" }

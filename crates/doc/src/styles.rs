@@ -492,7 +492,7 @@ impl Default for StyleSheet {
 /// The default heading colour.
 pub const HEADING_BLUE: Rgb = Rgb(0x0F, 0x47, 0x61);
 /// Default body/heading fonts (theme minor/major). Substituted by layout when not installed.
-pub const BODY_FONT: &str = "Aptos";
+pub const BODY_FONT: &str = "Arial";
 pub const HEADING_FONT: &str = "Aptos Display";
 
 fn chr() -> CharProps {

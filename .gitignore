@@ -8,3 +8,19 @@ plan/
 /.claude/
 /target-*/
 /craft-fonts/
+
+# WordCraft Android build artifacts
+/apps/wordcraft-android/android/build/
+/apps/wordcraft-android/android/.gradle/
+/apps/wordcraft-android/android/local.properties
+/apps/wordcraft-android/jniLibs/**/*.so
+/target/
+/output/
+
+# Private and generated files
+*.apk
+*.jks
+*.keystore
+*.p12
+.env
+.env.*

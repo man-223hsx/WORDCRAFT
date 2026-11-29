@@ -93,7 +93,28 @@ fn apply_format_painter(app: &mut WordApp) {
 /// Routes pointer input: pen or eraser ink, object and crop drags, table border, selection and move
 /// handles, then page hit testing, outlines, headers and footers, equations, selection and caret
 /// interaction.
+/// A two-finger gesture (scroll or pinch) is in progress: a touch press during it is part
+/// of that gesture, not a click, and any text-selection drag it began must be dropped.
+///
+/// The backend takes the gesture over from the touch path and says so by cancelling the
+/// first finger's touch (see the builder's patched winit backend), so the gesture is
+/// recognised by that cancellation and not by egui's own multi-touch state (which the
+/// backend keeps clear, so that egui does not read the same fingers as a pinch).
+fn touch_gesture_active(ui: &Ui) -> bool {
+    ui.input(|i| {
+        i.events.iter().any(|e| {
+            matches!(
+                e,
+                egui::Event::Touch { phase: egui::TouchPhase::Cancel, .. }
+                    | egui::Event::MouseWheel { unit: egui::MouseWheelUnit::Point, .. }
+            )
+        })
+    })
+}
+
 pub(super) fn mouse(app: &mut WordApp, ui: &Ui, resp: &egui::Response, rects: &[Rect], layout: &DocLayout, scale: f32) {
+    if app.canvas.android_touch_block_input { return; }
+
     let Some(pointer) = route_pointer_targets(app, ui, resp, rects, layout, scale) else {
         return;
     };
@@ -168,7 +189,10 @@ fn handle_page_pointer(app: &mut WordApp, pointer: PagePointer<'_>) {
         None
     };
     let hf_enter = enters_header_footer(app, story, hf_zone);
-    let pressed = ui.input(|i| i.pointer.primary_pressed()) && resp.contains_pointer() && !over_balloon(app, p);
+    let pressed = ui.input(|i| i.pointer.primary_pressed())
+        && !touch_gesture_active(ui)
+        && resp.contains_pointer()
+        && !over_balloon(app, p);
     // The equation frame's grip and options strip stay in the equation (the strip's click opens
     // its menu, in `show`).
     if pressed && on_frame {
@@ -190,6 +214,9 @@ fn handle_page_pointer(app: &mut WordApp, pointer: PagePointer<'_>) {
                 json!({"from": {"page": from.0, "x": from.1, "y": from.2}, "to": {"page": page, "x": x, "y": y}, "story": story}),
             );
         }
+    } else if app.canvas.dragging && touch_gesture_active(ui) {
+        // A two-finger scroll took over: stop selecting and forget the drag.
+        app.canvas.cancel_text_drag();
     } else if app.canvas.dragging
         && ui.input(|i| i.pointer.primary_down())
         && let Some(d) = app.canvas.unit_drag.as_mut()
@@ -494,5 +521,90 @@ fn show_hover_link(app: &WordApp, pointer: &PagePointer<'_>) {
         egui::Tooltip::always_open(ui.ctx().clone(), ui.layer_id(), egui::Id::unique("link_tip"), egui::PopupAnchor::Pointer).show(|ui| {
             ui.label(tip);
         });
+    }
+}
+
+
+pub(super) fn android_selection_handles(
+    app: &mut WordApp,
+    ui: &Ui,
+    rects: &[Rect],
+    layout: &DocLayout,
+    scale: f32,
+) {
+    app.canvas.android_handle_points = [None, None];
+
+    if app.session.view.read_mode
+        || app.dialog.is_some()
+        || app.session.math.is_some()
+    {
+        app.canvas.android_handle_drag = None;
+        app.canvas.android_handle_pending = None;
+        return;
+    }
+
+    if let Some((pointer, fixed)) = app.canvas.android_handle_pending.take() {
+        let pointer = ui.clip_rect().clamp(pointer);
+        let story = app.session.sel.focus.story;
+
+        if let Some((page, x, y)) = page_at(rects, layout, scale, pointer)
+            && let Some(pos) = layout.hit(page, x, y, story)
+        {
+            let _ = app.session.run("caret.set", &json!({"pos": fixed}));
+            let _ = app.session.run(
+                "caret.set",
+                &json!({"pos": pos, "extend": true}),
+            );
+
+            app.session.page_hint = page;
+            app.canvas.caret_visible_since = crate::now_ms();
+            ui.ctx().request_repaint();
+        }
+    }
+
+    if app.session.sel.is_collapsed() {
+        return;
+    }
+
+    let (start, end) = app.session.sel.ordered();
+    let color = egui::Color32::from_rgb(49, 99, 235);
+
+    for (n, endpoint) in [start, end].iter().enumerate() {
+        let Some(c) = layout.caret_on(endpoint, app.session.page_hint) else {
+            continue;
+        };
+
+        let Some(pr) = rects.get(c.page) else {
+            continue;
+        };
+
+        let scale = layout.pages.get(c.page).map_or(
+            scale,
+            |page| super::page_screen_scale(*pr, page, scale)
+        );
+
+        let x = pr.min.x + c.x * scale;
+        let y = pr.min.y + c.top * scale;
+        let bottom = y + c.height * scale;
+
+        let target = egui::pos2(x, y + c.height * scale / 2.0);
+
+        let center = egui::pos2(
+            x + if n == 0 { -7.0 } else { 7.0 },
+            bottom + 10.0,
+        );
+
+        if !ui.clip_rect().contains(center) {
+            continue;
+        }
+
+        ui.painter().line_segment(
+            [egui::pos2(x, bottom), center],
+            egui::Stroke::new(3.0, color),
+        );
+
+        ui.painter().circle_filled(center, 10.0, color);
+
+        app.canvas.android_handle_points[n] = Some((center, target));
     }
 }

@@ -961,7 +961,28 @@ pub fn status_bar(app: &mut WordApp, ui: &mut Ui) {
                             let _ = app.run("view.focus", json!({}));
                         }
                     });
+                    // Burbuja de guardado: 10 segundos.
                     if let Some((msg, at)) = &app.status_msg
+                        && msg == "Documento guardado correctamente"
+                        && crate::now_ms() - at < 10_000.0
+                    {
+                        let ctx = ui.ctx().clone();
+                        ctx.request_repaint_after(
+                            std::time::Duration::from_millis(200)
+                        );
+                        egui::Area::new(egui::Id::new("wordcraft_save_toast"))
+                            .order(egui::Order::Foreground)
+                            .anchor(egui::Align2::CENTER_BOTTOM, vec2(0.0, -72.0))
+                            .interactable(false)
+                            .show(&ctx, |ui| {
+                                egui::Frame::popup(ui.style()).show(ui, |ui| {
+                                    ui.label(format!("✓ {msg}"));
+                                });
+                            });
+                    }
+
+                    if let Some((msg, at)) = &app.status_msg
+                        && msg != "Documento guardado correctamente"
                         && crate::now_ms() - at < 6000.0
                     {
                         let font = TypeRung::Caption.regular();

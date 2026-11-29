@@ -88,6 +88,13 @@ pub(crate) fn list_dir(dir: &Path, exts: &[String], cap: usize) -> std::io::Resu
 
 /// The user's home folder.
 pub(crate) fn home() -> Option<PathBuf> {
+    #[cfg(target_os = "android")]
+    {
+        let root = PathBuf::from("/storage/emulated/0");
+        if root.is_dir() {
+            return Some(root);
+        }
+    }
     std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).filter(|h| !h.is_empty()).map(PathBuf::from)
 }
 
@@ -264,7 +271,13 @@ impl WordApp {
             FileDialogRequest::Save { dir: Some(d), .. } => Some(PathBuf::from(d)).filter(|d| d.is_dir()),
             _ => None,
         };
-        let start = asked
+        let start = (if cfg!(target_os = "android") {
+            Some(PathBuf::from("/storage/emulated/0"))
+                .filter(|d| d.is_dir())
+        } else {
+            None
+        })
+            .or(asked)
             .or_else(|| self.file_browser.last_dir.clone().filter(|d| d.is_dir()))
             .or_else(|| self.session.path.as_ref().and_then(|p| p.parent()).map(Path::to_path_buf).filter(|d| d.is_dir()))
             .or_else(home)

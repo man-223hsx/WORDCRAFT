@@ -137,6 +137,15 @@ impl WordApp {
             self.status(tl!("A file dialog is already open."));
             return Asked::Busy;
         }
+
+        #[cfg(target_os = "android")]
+        if matches!(&req, FileDialogRequest::Save { .. })
+            || matches!(&req, FileDialogRequest::Open { purpose } if purpose == "document")
+        {
+            self.show_file_browser(req, after, false);
+            return Asked::Pending;
+        }
+
         if let Some(show) = &self.services.file_dialog {
             let rx = show(req.clone());
             self.file_dialog = Some(PendingDialog { rx, req, after });

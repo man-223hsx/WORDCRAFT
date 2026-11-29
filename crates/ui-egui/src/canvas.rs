@@ -189,6 +189,10 @@ pub struct CanvasState {
     /// file name in the window caption can be drawn.
     pub(crate) ime_faces: Vec<std::sync::Arc<wordcraft_fonts::FontFace>>,
     pub want_focus: bool,
+    /// The canvas was explicitly focused by a user tap — used to suppress auto-focus on load.
+    pub user_focused: bool,
+    /// Set when focus is surrendered this frame to suppress IME output immediately.
+    pub surrendered_focus: bool,
     pub context_issue: Option<serde_json::Value>,
     pub context_synonyms: Option<serde_json::Value>,
     /// The right-click context menu is open (the mini toolbar stands down while it is).
@@ -223,6 +227,12 @@ pub struct CanvasState {
     pub(crate) auto_scroll: crate::autoscroll::AutoScroll,
     /// The scroll offset and its maximum at the end of last frame.
     pub(crate) scroll_offset: egui::Vec2,
+    android_touch: Option<(egui::TouchId, egui::Pos2, egui::Pos2)>,
+    android_touch_scrolling: bool,
+    android_touch_block_input: bool,
+    android_handle_points: [Option<(egui::Pos2, egui::Pos2)>; 2],
+    android_handle_drag: Option<(egui::TouchId, egui::Vec2, serde_json::Value)>,
+    android_handle_pending: Option<(egui::Pos2, serde_json::Value)>,
     scroll_max: egui::Vec2,
     /// Explicit scroll position to apply on the next frame (reading navigation buttons/keys, a
     /// window moving into another viewport).
@@ -418,7 +428,9 @@ impl Default for CanvasState {
             ime_preedit: String::new(),
             ime_preedit_range: None,
             ime_faces: Vec::new(),
-            want_focus: true,
+            want_focus: false,
+            user_focused: false,
+            surrendered_focus: false,
             context_issue: None,
             context_synonyms: None,
             obj_drag: None,
@@ -450,6 +462,12 @@ impl Default for CanvasState {
             wheel: Default::default(),
             auto_scroll: Default::default(),
             scroll_offset: egui::Vec2::ZERO,
+            android_touch: None,
+            android_touch_scrolling: false,
+            android_touch_block_input: false,
+            android_handle_points: [None, None],
+            android_handle_drag: None,
+            android_handle_pending: None,
             scroll_max: egui::Vec2::ZERO,
             scroll_request: None,
             viewport: None,
@@ -678,7 +696,145 @@ struct ScrollMotion {
     middle: egui::Vec2,
 }
 
+
+fn android_selection_touch(app: &mut WordApp, ui: &Ui, area: Rect) -> bool {
+    let mut handled = app.canvas.android_handle_drag.is_some();
+
+    ui.input(|i| {
+        for event in &i.events {
+            let egui::Event::Touch { id, phase, pos, .. } = event else {
+                continue;
+            };
+
+            if let Some((finger, offset, fixed)) = app.canvas.android_handle_drag.as_ref() {
+                if *finger == *id {
+                    handled = true;
+                    match phase {
+                        egui::TouchPhase::Move => {
+                            app.canvas.android_handle_pending =
+                                Some((*pos + *offset, fixed.clone()));
+                        }
+                        egui::TouchPhase::End | egui::TouchPhase::Cancel => {
+                            app.canvas.android_handle_drag = None;
+                        }
+                        _ => {}
+                    }
+                }
+                continue;
+            }
+
+            if *phase != egui::TouchPhase::Start
+                || !area.contains(*pos)
+                || app.session.sel.is_collapsed()
+            {
+                continue;
+            }
+
+            let nearest = app.canvas.android_handle_points.iter()
+                .enumerate()
+                .filter_map(|(n, point)| {
+                    let (center, target) = (*point)?;
+                    let distance = center.distance(*pos);
+                    (distance <= 22.0).then_some((n, target, distance))
+                })
+                .min_by(|a, b| a.2.total_cmp(&b.2));
+
+            if let Some((which, target, _)) = nearest {
+                let (start, end) = app.session.sel.ordered();
+                let fixed = if which == 0 { end } else { start };
+
+                app.canvas.android_handle_drag = Some((
+                    *id,
+                    target - *pos,
+                    serde_json::to_value(fixed).unwrap_or_default(),
+                ));
+
+                handled = true;
+            }
+        }
+    });
+
+    handled
+}
+
+fn android_vertical_scroll(app: &mut WordApp, ui: &Ui, area: Rect) -> f32 {
+    app.canvas.android_touch_block_input = false;
+
+    if !cfg!(target_os = "android")
+        || app.session.view.read_mode
+        || app.dialog.is_some()
+        || app.session.view.draw.mode != wordcraft_engine::cmd::draw::DrawMode::Select
+        || app.canvas.ink.is_some()
+        || app.canvas.table_tool.is_some()
+    {
+        app.canvas.android_touch = None;
+        app.canvas.android_touch_scrolling = false;
+        return 0.0;
+    }
+
+    if android_selection_touch(app, ui, area) {
+        app.canvas.android_touch = None;
+        app.canvas.android_touch_scrolling = false;
+        app.canvas.android_touch_block_input = true;
+        app.canvas.cancel_text_drag();
+        app.canvas.scroll_to_caret = false;
+        return 0.0;
+    }
+
+    let mut delta = 0.0;
+    app.canvas.android_touch_block_input = app.canvas.android_touch_scrolling;
+
+    ui.input(|i| {
+        for event in &i.events {
+            if let egui::Event::Touch { id, phase, pos, .. } = event {
+                match phase {
+                    egui::TouchPhase::Start => {
+                        if app.canvas.android_touch.is_none() && area.contains(*pos) {
+                            app.canvas.android_touch = Some((*id, *pos, *pos));
+                        } else {
+                            app.canvas.android_touch = None;
+                            app.canvas.android_touch_scrolling = false;
+                        }
+                    }
+                    egui::TouchPhase::Move => {
+                        if let Some((tid, start, last)) = app.canvas.android_touch {
+                            if tid == *id {
+                                let movement = *pos - start;
+                                if !app.canvas.android_touch_scrolling
+                                    && movement.y.abs() > 8.0
+                                    && movement.y.abs() > movement.x.abs()
+                                {
+                                    app.canvas.android_touch_scrolling = true;
+                                }
+                                if app.canvas.android_touch_scrolling {
+                                    delta += pos.y - last.y;
+                                    app.canvas.android_touch_block_input = true;
+                                }
+                                app.canvas.android_touch = Some((tid, start, *pos));
+                            }
+                        }
+                    }
+                    egui::TouchPhase::End | egui::TouchPhase::Cancel => {
+                        app.canvas.android_touch = None;
+                        app.canvas.android_touch_scrolling = false;
+                    }
+                }
+            }
+        }
+    });
+
+    if app.canvas.android_touch_block_input {
+        app.canvas.cancel_text_drag();
+        app.canvas.scroll_to_caret = false;
+        app.canvas.scroll_request = None;
+        app.canvas.wheel.cancel();
+    }
+
+    delta
+}
+
 fn scroll_motion(app: &mut WordApp, ui: &Ui, full: Rect, view: &CanvasView) -> ScrollMotion {
+    let touch_delta = android_vertical_scroll(app, ui, view.area);
     // Read Mode's centred columns leave margins at the sides; the wheel turns pages over them too.
     let wheel_area = if app.session.view.read_mode { full } else { view.area };
     let hovered = wheel_hovered(ui.rect_contains_pointer(wheel_area), ui.ctx().dragged_id().is_some(), app.canvas.drag_selecting());
@@ -733,7 +889,7 @@ fn scroll_motion(app: &mut WordApp, ui: &Ui, full: Rect, view: &CanvasView) -> S
     } else {
         app.canvas.auto_scroll.update(ui, view.area)
     };
-    ScrollMotion { wheel: wheel_delta, auto: auto_delta, middle: middle_delta }
+    ScrollMotion { wheel: wheel_delta + vec2(0.0, touch_delta), auto: auto_delta, middle: middle_delta }
 }
 
 /// The scroll area, and the vertical offset this frame starts from once the partner window's
@@ -1529,6 +1685,7 @@ fn live_selection_screen_rects(app: &mut WordApp, rects: &[Rect], scale: f32) ->
 pub fn show(app: &mut WordApp, ui: &mut Ui) {
     let t = Tokens::get(ui.ctx());
     let full = ui.available_rect_before_wrap();
+    app.canvas.surrendered_focus = false; // reset each frame
     let layout = prepare_layout(app, ui, full);
     let view = prepare_view(app, ui, full, &layout);
     let scroll_target = if hold_scroll_for_preview(app) { None } else { update_caret_scroll(app, &view) };
@@ -1548,6 +1705,35 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
         origin = ui.min_rect().min - viewport.min.to_vec2();
         let content = Rect::from_min_size(ui.min_rect().min, geo.size);
         let resp = canvas_response(ui, content, scroll_target);
+        // On Android: if there's an active touch scroll/drag (not text selection),
+        // surrender focus immediately so the soft keyboard doesn't show during scroll.
+        if cfg!(target_os = "android") {
+            let middle_gesture = app.canvas.auto_scroll.blocks_input();
+            let is_drawing = app.canvas.ink.is_some()
+                || app.session.view.draw.mode != wordcraft_engine::cmd::draw::DrawMode::Select
+                || app.canvas.table_tool.is_some();
+            let is_text_drag = (resp.drag_started() || resp.dragged())
+                && !app.canvas.auto_scroll.blocks_input()
+                && !is_drawing
+                && !ui.input(|i| i.pointer.button_down(egui::PointerButton::Middle));
+            let is_scrolling = app.canvas.auto_scroll.blocks_input();
+            let is_drawing_action = is_drawing || app.canvas.obj_drag.is_some() || app.canvas.crop_drag.is_some();
+            let active_touch_gesture = if cfg!(target_os = "android") {
+                ui.input(|i| i.events.iter().any(|e| matches!(e, egui::Event::Touch { phase: egui::TouchPhase::Cancel, .. })))
+            } else {
+                false
+            };
+            let has_gesture = (is_scrolling || is_drawing_action || active_touch_gesture)
+                && !is_text_drag;
+            let (selection_start, selection_end) = app.session.sel.ordered();
+            let has_text_selection = selection_start != selection_end;
+
+            if has_gesture && !has_text_selection {
+                resp.surrender_focus();
+                app.canvas.surrendered_focus = true; // suppress IME output this frame
+                app.request_ime_hide = true; // tell shell to hide IME
+            }
+        }
         // Read Mode's neighbouring columns end right at the viewport's edges: keep their
         // shadows from showing there as hairlines.
         let clip = if app.session.view.read_mode { ui.clip_rect().shrink2(vec2(3.0, 0.0)) } else { ui.clip_rect() };
@@ -1811,12 +1997,12 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
                 let color = preedit_color.unwrap_or_else(|| caret_color(app));
                 painter.line_segment(look.bar, Stroke::new(1.5, color.gamma_multiply(look.opacity)));
             }
-            if focused {
+            if shown {
                 ui.ctx().request_repaint_after(std::time::Duration::from_millis(530 - (since as u64 % 530)));
             }
             // IME candidate window placement.
             let cr = Rect::from_min_max(pos2(x, y0), pos2(x + 1.0, y1));
-            if focused {
+            if shown || (cfg!(target_os = "android") && focused) {
                 ime_geometry = Some((cr, cr));
             }
         }
@@ -1824,6 +2010,11 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
         crate::dialogs_smart_art::frame_button(app, ui.ctx(), &layout, &rects, geo.scale, ui.clip_rect());
         crate::ink::paint(app, &painter, &rects, &layout, geo.scale);
         crate::table_pen::paint(app, &painter, &t, &layout, &rects, geo.scale);
+
+        if cfg!(target_os = "android") {
+            input::android_selection_handles(app, ui, &rects, &layout, geo.scale);
+        }
+
         crate::table_resize::paint(app, &painter, &t, &layout, &rects, geo.scale);
         crate::table_mouse::paint(app, &painter, &t, &layout, &rects, geo.scale);
         (resp, rects)

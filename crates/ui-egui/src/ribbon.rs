@@ -249,6 +249,8 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
                             }
                         });
                         ui.add_space(8.0);
+                        crate::topbar_modifiers::render_topbar_modifiers(ui);
+                        ui.add_space(8.0);
                         // The tabs fill the room left of the cluster, from the side reading starts from.
                         // (By language: this row sits in the far-side cluster's layout, which fills from the other end.)
                         let tabs_layout = if crate::rtl::on() {

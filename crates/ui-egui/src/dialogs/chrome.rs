@@ -156,6 +156,9 @@ pub(crate) fn release_keyboard(app: &WordApp, ctx: &egui::Context) {
 /// its body, keeps it open when it stays, and gives the Save Changes prompt the AccessKit
 /// alert-dialog role.
 pub fn show(app: &mut WordApp, ctx: &egui::Context) {
+    if app.dialog.is_none() && is_first_run("wordcraft") {
+        app.dialog = Some(Dialog::About { tab: 0 });
+    }
     let Some(mut d) = app.dialog.take() else {
         ctx.data_mut(|d| d.remove::<(egui::Id, u8)>(dialog_top_key()));
         return;
@@ -309,4 +312,39 @@ pub(super) fn close_button(ui: &mut Ui) -> bool {
         close |= ui.add(crate::widgets::primary_button(ui, tl!("Close"))).clicked();
     });
     close
+}
+
+
+#[allow(dead_code)]
+fn is_first_run(app_name: &str) -> bool {
+    static CHECKED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    static IS_FIRST: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+    if CHECKED.load(std::sync::atomic::Ordering::Relaxed) {
+        return IS_FIRST.swap(false, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    let base_dir = std::env::var_os("XDG_CONFIG_HOME")
+        .map(std::path::PathBuf::from)
+        .or_else(|| std::env::var_os("HOME").map(std::path::PathBuf::from))
+        .or_else(|| {
+            std::env::var_os("TMPDIR").and_then(|p| {
+                let pb = std::path::PathBuf::from(p);
+                pb.parent().map(|p| p.to_path_buf())
+            })
+        })
+        .unwrap_or_else(|| std::path::PathBuf::from("."));
+
+    let marker = base_dir.join(format!(".artcraft_{}_about_seen", app_name));
+    if marker.exists() {
+        CHECKED.store(true, std::sync::atomic::Ordering::Relaxed);
+        IS_FIRST.store(false, std::sync::atomic::Ordering::Relaxed);
+        false
+    } else {
+        let _ = std::fs::create_dir_all(&base_dir);
+        let _ = std::fs::write(&marker, b"seen\n");
+        CHECKED.store(true, std::sync::atomic::Ordering::Relaxed);
+        IS_FIRST.store(false, std::sync::atomic::Ordering::Relaxed);
+        true
+    }
 }

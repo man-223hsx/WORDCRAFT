@@ -147,6 +147,7 @@ impl WordApp {
             recovery_seen: false,
             no_document: None,
             comment_drafts: Default::default(),
+            request_ime_hide: false,
             parked: Default::default(),
             windows: windows::Windows::new(shown_document),
             print_document: None,
